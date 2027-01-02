@@ -19,3 +19,6 @@ jobs:
       docker-enabled: true
       sonarqube: false
       security-scan: false
+      qualor-enabled: true
+    secrets:
+      ONEPASSWORD_SERVICE_ACCOUNT_TOKEN: ${{ secrets.ONEPASSWORD_SERVICE_ACCOUNT_TOKEN }}

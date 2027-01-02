@@ -16,7 +16,7 @@
   "semanticCommitType": "feat",
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
-    "commitMessagePrefix": "[SECURITY] ",
+    "commitMessagePrefix": "fix(deps): [SECURITY] ",
     "enabled": true,
     "labels": ["security"],
     "prCreation": "immediate"

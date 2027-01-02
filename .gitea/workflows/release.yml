@@ -92,3 +92,71 @@ jobs:
           annotations: ${{ steps.meta.outputs.annotations }}
           labels: ${{ steps.meta.outputs.labels }}
           tags: ${{ steps.meta.outputs.tags }}
+
+  qualor:
+    name: Scan tagged release with Qualor
+    needs: [tag, create_release, create_docker]
+    if: ${{ always() && needs.tag.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out tagged release
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.tag.outputs.tag_name }}
+
+      - name: Select Qualor 1Password reference
+        id: qualor-reference
+        env:
+          REFERENCES: ${{ vars.GLOBAL_ONEPASSWORD_REFERENCES }}
+        run: |
+          python3 - <<'PYCODE'
+          import json
+          import os
+
+          setting = "GLOBAL_ONEPASSWORD_REFERENCES"
+          try:
+              references = json.loads(os.environ["REFERENCES"] or "{}")
+          except json.JSONDecodeError:
+              raise SystemExit(f"{setting} must be a JSON object") from None
+          if not isinstance(references, dict):
+              raise SystemExit(f"{setting} must be a JSON object")
+
+          key = "QUALOR_TOKEN"
+          reference = references.get(key)
+          if (
+              not isinstance(reference, str)
+              or not reference.startswith("op://")
+              or reference != reference.strip()
+              or "\r" in reference
+              or "\n" in reference
+          ):
+              raise SystemExit(f"Set a bare op:// reference for {key} in {setting}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"reference={reference}", file=output)
+          PYCODE
+
+      - name: Configure 1Password for Qualor
+        if: steps.qualor-reference.outcome == 'success'
+        uses: https://github.com/1password/load-secrets-action/configure@v5.0.2
+        with:
+          service-account-token: ${{ secrets.ONEPASSWORD_SERVICE_ACCOUNT_TOKEN }}
+
+      - name: Load Qualor project token
+        if: steps.qualor-reference.outcome == 'success'
+        uses: https://github.com/1password/load-secrets-action@v5.0.2
+        with:
+          export-env: true
+        env:
+          QUALOR_TOKEN: ${{ steps.qualor-reference.outputs.reference }}
+
+      - name: Scan tagged release with Qualor
+        if: steps.qualor-reference.outcome == 'success'
+        uses: https://git.tainton.uk/actions/qualor-scan-action@main
+        with:
+          server-url: https://qualor.tainton.uk
+          token: ${{ env.QUALOR_TOKEN }}
+          project-key: ${{ gitea.repository }}
+          wait: false
+          args: --tag ${{ needs.tag.outputs.tag_name }}
